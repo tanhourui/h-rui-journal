@@ -23,6 +23,12 @@ const { journeys, destinations } = Astro.props;
         <a class="photo-link" href={`/journey/${s.slug}?from=atlas`} aria-label={`Open chapter: ${s.title}`}><img src={s.hero} alt={s.heroCaption || s.title} loading={eraIndex === 0 && i === 0 ? 'eager' : 'lazy'} width="1200" height="800" /></a>
         <div class="photo-caption"><h2>{s.title}</h2><a href={`/journey/${s.slug}?from=atlas`}>Open chapter ↗</a></div>
       </article>)}</div>
+      <nav class="chapter-stepper" aria-label="Chapter navigation" hidden={era.states.length < 2}>
+        <button type="button" data-step="-1" aria-label="Previous chapter">← Previous</button>
+        <span data-chapter-count aria-live="polite" aria-atomic="true">01 / {String(era.states.length).padStart(2, '0')}</span>
+        <button type="button" data-step="1" aria-label="Next chapter">Next →</button>
+        <small><span class="wheel-hint">Scroll over the photos to change chapters</span><span class="swipe-hint">Swipe photos left or right</span></small>
+      </nav>
     </section>)}
   </div>
   <footer>Tan Hou Rui<a href="/atlas-terrain-credits.txt" target="_blank" rel="noopener">Terrain sources ↗</a><span id="atlas-atmosphere">Local-time atmosphere</span></footer>
@@ -71,9 +77,15 @@ const { journeys, destinations } = Astro.props;
   .atlas-chapters button{display:flex;align-items:center;text-align:left;gap:12px;padding:13px 0;min-height:48px;background:none;border:0;border-bottom:1px solid var(--border-subtle);color:var(--ink-primary);font-size:12px;line-height:1.5}
   .atlas-chapters button span:first-child{color:var(--ink-muted);font-size:10px}.atlas-chapters button span:last-child{margin-left:auto}
   .atlas-chapters button[aria-pressed=true]{color:var(--sub-accent)}
+  .photo-space{touch-action:pan-y pinch-zoom}
+  .chapter-stepper{order:2;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;font-size:12px}
+  .chapter-stepper[hidden]{display:none}.chapter-stepper button{min-height:44px;padding:8px 12px;background:var(--card-surface);color:var(--ink-primary);border:1px solid var(--border-subtle);border-radius:4px}
+  .chapter-stepper button:disabled{opacity:.4;cursor:default}.chapter-stepper small{width:100%;text-align:center;color:var(--ink-muted);font-size:10px}.swipe-hint{display:none}
+  @media(hover:none),(pointer:coarse){.wheel-hint{display:none}.swipe-hint{display:inline}}
   footer{display:flex;justify-content:space-between;color:var(--ink-muted);font-size:10px;position:absolute;bottom:20px;left:2.5vw;right:2.5vw}
   @media(min-width:1000px){.atlas{min-height:max(100dvh,820px)}}
   @media(max-width:999px){
+    .wheel-hint{display:none}.swipe-hint{display:inline}
     .photo-link{padding:5px}
     .atlas{padding:22px 6vw}.brand{font-size:22px}.world{position:relative;left:auto;top:auto;width:100%;height:340px;min-height:0;z-index:0;margin:8px 0 10px}
     .world-tools{left:0;right:0;top:auto;bottom:0;justify-content:center;font-size:10px}.world-tools button{padding:7px 10px}

@@ -1,3 +1,4 @@
+import { setupChapterNavigation } from './atlas-chapter-navigation.js';
 // Ordinary DOM navigation works independently of the optional WebGL scene.
 const root = document.querySelector('#atlas');
 // Preview-only palette override; the published homepage remains time-based.
@@ -14,10 +15,26 @@ const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 const finePointer = matchMedia('(hover: hover) and (pointer: fine)');
 let eraKey = Object.keys(journeys)[0], chapter = 0, paused = reduced.matches;
 let focusGlobe = () => {};
+let syncChapterNavigation = () => {};
+const lastEraByCountry = {};
+// Angular distance to journal locations, with a small boundary buffer to avoid flicker.
+function nearestCountry(direction, data, currentCountry) {
+  const distances = {};
+  for (const era of Object.values(data)) for (const state of era.states) {
+    const lon=state.coords[0]*Math.PI/180, lat=state.coords[1]*Math.PI/180;
+    const dot=Math.cos(lat)*Math.sin(lon)*direction.x+Math.sin(lat)*direction.y+Math.cos(lat)*Math.cos(lon)*direction.z;
+    const distance=Math.acos(Math.max(-1,Math.min(1,dot)));
+    distances[era.country]=Math.min(distances[era.country]??Infinity,distance);
+  }
+  const closest=Object.keys(distances).sort((a,b)=>distances[a]-distances[b])[0];
+  if (!closest || closest===currentCountry || distances[closest]>=.45) return null;
+  return distances[closest]+.03<(distances[currentCountry]??Infinity) ? closest : null;
+}
 const keyFor = slug => slug.replace(/[^a-zA-Z0-9_-]/g, '-');
-function select(era, index = 0, updateURL = true) {
+function select(era, index = 0, updateURL = true, updateRotation = true) {
   if (!journeys[era]?.states.length) return;
   eraKey = era;
+  lastEraByCountry[journeys[era].country] = era;
   chapter = Math.max(0, Math.min(index, journeys[era].states.length - 1));
   const selected = journeys[era].states[chapter];
   root.querySelectorAll('[data-era]').forEach(panel => {
@@ -36,7 +53,8 @@ function select(era, index = 0, updateURL = true) {
   });
   root.querySelectorAll('[data-dest]').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.dest === journeys[era].country)));
   host.setAttribute('aria-label', `Globe: ${selected.title}. Drag horizontally or use arrow keys to rotate.`);
-  focusGlobe(selected.coords, journeys[era].states);
+  focusGlobe(selected.coords, journeys[era].states, updateRotation);
+  syncChapterNavigation();
   if (updateURL) {
     const url = new URL(location.href);
     url.searchParams.set('era', era); url.searchParams.set('chapter', selected.slug);
@@ -49,6 +67,12 @@ root.querySelectorAll('[data-chapter]').forEach(button => button.addEventListene
 const params = new URLSearchParams(location.search);
 const initialEra = journeys[params.get('era')] ? params.get('era') : eraKey;
 select(initialEra, Math.max(0, journeys[initialEra].states.findIndex(s => s.slug === params.get('chapter'))), false);
+syncChapterNavigation = setupChapterNavigation(root, {
+  current: () => ({ era: eraKey, index: chapter, count: journeys[eraKey].states.length }),
+  select: index => select(eraKey, index),
+  reduced: () => reduced.matches,
+});
+syncChapterNavigation();
 function syncMotion() {
   motion.textContent = reduced.matches ? 'Motion reduced' : paused ? 'Resume motion' : 'Pause motion';
   motion.disabled = reduced.matches; motion.setAttribute('aria-pressed', String(paused));
@@ -268,10 +292,12 @@ async function initWorld() {
   const pins = new THREE.Group(); globe.add(pins);
   const target = new THREE.Quaternion();
   let hasFocused=false;
-  focusGlobe = (coords, states) => {
+  focusGlobe = (coords, states, updateRotation = true) => {
     // Longitude first, then latitude: preserve north-up instead of rolling the map.
-    target.setFromEuler(new THREE.Euler(coords[1]*Math.PI/180,-coords[0]*Math.PI/180,0,'XYZ'));
-    if(!hasFocused || reduced.matches) globe.quaternion.copy(target);
+    if(updateRotation) {
+      target.setFromEuler(new THREE.Euler(coords[1]*Math.PI/180,-coords[0]*Math.PI/180,0,'XYZ'));
+      if(!hasFocused || reduced.matches) globe.quaternion.copy(target);
+    }
     hasFocused=true;
     while(pins.children.length) { const item=pins.children[0]; item.geometry.dispose(); pins.remove(item); }
     for(const state of states) {
@@ -353,6 +379,13 @@ async function initWorld() {
   function rotate(dx,dy) {
     target.premultiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(dy*.004,dx*.004,0)));
     if(reduced.matches) globe.quaternion.copy(target);
+    // Invert the intended orientation to find the geographic point facing the camera.
+    const direction=new THREE.Vector3(0,0,1).applyQuaternion(target.clone().invert());
+    const country=nearestCountry(direction,journeys,journeys[eraKey].country);
+    if(country) {
+      const era=lastEraByCountry[country] || Object.keys(journeys).find(key=>journeys[key].country===country);
+      select(era,0,true,false);
+    }
   }
   host.tabIndex=0;
   host.addEventListener('pointerdown',e=>{if(e.button!==0)return;dragging=true;lastX=e.clientX;lastY=e.clientY;paused=true;syncMotion();host.setPointerCapture(e.pointerId);});

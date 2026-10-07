@@ -12,11 +12,39 @@ test('ordinary page scrolling has no pinned scene or scroll-driven transforms',(
   assert.doesNotMatch(component,/atlas-scroll-stage|scrub|position:sticky|65dvh/);
   assert.match(source,/scene.add\(globe\)/);
   assert.match(component,/translate3d\(var\(--photo-x,0px\),var\(--photo-y,0px\),0\)/);
-  assert.doesNotMatch(source,/addEventListener\(['"](?:scroll|wheel)['"]/);
+  assert.doesNotMatch(source,/addEventListener\(['"]scroll['"]/);
 });
 function node(dataset = {}) {
   return { dataset, hidden:false, style:{}, attrs:{}, setAttribute(k,v){this.attrs[k]=v;} };
 }
+test('manual rotation finds nearby countries, ignores the far side and buffers boundaries',async()=>{
+  const {Vector3,Quaternion,Euler}=await import('three');
+  const helper=source.slice(source.indexOf('function nearestCountry('),source.indexOf('\nconst keyFor'));
+  const context={Math};vm.createContext(context);vm.runInContext(helper,context);
+  const data={japan:{country:'japan',states:[{coords:[139,35]}]},malaysia:{country:'malaysia',states:[{coords:[102,2]}]},thailand:{country:'thailand',states:[{coords:[100,14]}]},vietnam:{country:'vietnam',states:[{coords:[106,21]}]}};
+  const facing=(lon,lat)=>new Vector3(0,0,1).applyQuaternion(new Quaternion().setFromEuler(new Euler(lat*Math.PI/180,-lon*Math.PI/180,0,'XYZ')).invert());
+  for(const [country,era] of Object.entries(data)){
+    assert.equal(context.nearestCountry(facing(...era.states[0].coords),data,country==='japan'?'vietnam':'japan'),country);
+    assert.equal(context.nearestCountry(facing(...era.states[0].coords),data,country),null);
+  }
+  assert.equal(context.nearestCountry(facing(-80,0),data,'japan'),null);
+  const close={a:{country:'a',states:[{coords:[0,0]}]},b:{country:'b',states:[{coords:[4,0]}]}};
+  assert.equal(context.nearestCountry(facing(2.1,0),close,'a'),null);
+  assert.equal(context.nearestCountry(facing(4,0),close,'a'),'b');
+});
+test('rotation-origin selection updates cards and URL without recentering; remembers era',()=>{
+  const {context,panels}=fixture();context.select('vietnam',0,true,false);
+  assert.equal(context.focusArgs[2],false);
+  assert.equal(panels[1].hidden,false);
+  assert.equal(context.url.searchParams.get('era'),'vietnam');
+  assert.equal(context.lastEraByCountry.vietnam,'vietnam');
+  context.select('japan',1);
+  assert.equal(context.focusArgs[2],true);
+  assert.equal(context.lastEraByCountry.japan,'japan');
+  assert.match(source,/if\(updateRotation\)\s*\{\s*target.setFromEuler/);
+  assert.match(source,/lastEraByCountry\[country\]/);
+  assert.doesNotMatch(source.slice(source.indexOf('function render(now)')),/nearestCountry\(/);
+});
 test('night lights are restricted to visited countries and disabled outside dusk',async()=>{
   const start=source.indexOf('const countryIds=');
   const end=source.indexOf("const nightMap=",start);
@@ -48,10 +76,10 @@ function fixture() {
     return panel;
   });
   const destinations=Object.keys(journeys).map(key=>node({dest:key}));
-  const context={journeys,eraKey:'japan',chapter:0,url:new URL('http://localhost:3000/atlas-preview'),host:node(),URL,Math,String,Number,
+  const context={journeys,lastEraByCountry:{},eraKey:'japan',chapter:0,url:new URL('http://localhost:3000/atlas-preview'),host:node(),URL,Math,String,Number,
     root:{querySelectorAll:s=>s==='[data-era]'?panels:destinations},
     keyFor:s=>s.replace(/[^a-zA-Z0-9_-]/g,'-'),
-    focusGlobe:()=>{},location:{href:'http://localhost:3000/atlas-preview'},history:{replaceState(...args){context.url=args[2];}}};
+    syncChapterNavigation:()=>{},focusGlobe:(...args)=>{context.focusArgs=args;},location:{href:'http://localhost:3000/atlas-preview'},history:{replaceState(...args){context.url=args[2];}}};
   vm.createContext(context);vm.runInContext(selectSource,context);
   return {context,panels,destinations};
 }
