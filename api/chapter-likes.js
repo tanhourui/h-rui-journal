@@ -22,6 +22,7 @@ export const VALID_CHAPTER_SLUGS = new Set([
   'malaysia/malacca-hometown-straits',
   'malaysia/merdeka-parade',
   'malaysia/penang-heritage-alleys',
+  'malaysia/sepang-bahrain-grand-prix',
   'thailand/bangkok-chao-phraya',
   'thailand/betong-southern-mist',
   'vietnam/hanoi-old-quarter'

@@ -1,6 +1,10 @@
 ---
 interface Props { journeys: Record<string, any>; destinations: any[] }
 const { journeys, destinations } = Astro.props;
+const yearLabel = (era: any) => {
+  const years = [...new Set<number>(era.states.map((state: any) => state.year))].sort((a, b) => a - b);
+  return years.length > 1 ? `${years[0]}–${years[years.length - 1]}` : String(years[0] ?? era.year);
+};
 ---
 <main class="atlas" id="atlas">
   <header class="atlas-header">
@@ -16,7 +20,7 @@ const { journeys, destinations } = Astro.props;
   </nav>
   <div class="journey-space">
     {Object.values(journeys).map((era, eraIndex) => <section class="atlas-era" data-era={era.id} data-country={era.country} hidden={eraIndex !== 0}>
-      <div class="era-heading"><p class="font-mono">{era.countryName} / {era.year}</p><label>Journey<select aria-label={`Choose a ${era.countryName} journey`} data-era-select>{Object.values(journeys).filter(e => e.country === era.country).map(e => <option value={e.id} selected={e.id === era.id}>{e.year} · {e.shortTitle}</option>)}</select></label></div>
+      <div class="era-heading"><p class="font-mono">{era.countryName} / {yearLabel(era)}</p><label>Journey<select aria-label={`Choose a ${era.countryName} journey`} data-era-select>{Object.values(journeys).filter(e => e.country === era.country).map(e => <option value={e.id} selected={e.id === era.id}>{yearLabel(e)} · {e.shortTitle}</option>)}</select></label></div>
       <h1>{era.shortTitle}</h1>
       <nav class="atlas-chapters" aria-label="Choose a chapter"><p class="font-mono">Choose a chapter</p>{era.states.map((s: any, i: number) => <button type="button" data-chapter={i} aria-pressed={i === 0} aria-controls={`preview-${era.id}-${i}`}><span class="font-mono">{String(i + 1).padStart(2, '0')}</span>{s.title}<span aria-hidden="true">↗</span></button>)}</nav>
       <div class="photo-space">{era.states.length > 1 && <img class="photo-echo" src={era.states[1].hero} alt="" aria-hidden="true" loading="lazy" width="600" height="400" />}{era.states.map((s: any, i: number) => <article id={`preview-${era.id}-${i}`} class="atlas-photo" hidden={i !== 0} data-photo={i}>

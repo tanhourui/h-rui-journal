@@ -102,7 +102,8 @@ const erasData: Record<string, JourneyGroup> = {
     route: [
       [102.1475, 2.2308], // 01. Malacca Klebang Shoreline
       [100.3282, 5.4124], // 02. Penang George Town Heritage
-      [102.2501, 2.1935]  // 03. Malacca Merdeka Parade
+      [102.2501, 2.1935], // 03. Malacca Merdeka Parade
+      [101.7381, 2.7608]  // 04. Sepang Bahrain Grand Prix
     ],
     states: []
   },

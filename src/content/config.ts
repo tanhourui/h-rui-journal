@@ -27,6 +27,14 @@ const journeysCollection = defineCollection({
     sub2: z.string().optional(),
     sub2Caption: z.string().optional(),
     sub2Exif: z.string().optional(),
+    podium: z.array(z.object({
+      position: z.enum(['P1', 'P2', 'P3']),
+      driver: z.string(),
+      team: z.string(),
+      image: z.string(),
+      caption: z.string(),
+      imagePosition: z.string().default('50% 50%')
+    })).length(3).optional(),
     gallery: z.array(z.object({
       image: z.string(),
       caption: z.string(),

@@ -2,6 +2,7 @@
 const path = require('path');
 
 const manifests = [
+  { name: 'sepang-f1', file: 'src/data/f1_manifest.json' },
   { name: 'bangkok', file: 'src/data/bangkok_manifest.json' },
   { name: 'betong', file: 'src/data/betong_manifest.json' },
   { name: 'vietnam', file: 'src/data/vietnam_manifest.json' },
