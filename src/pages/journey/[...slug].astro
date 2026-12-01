@@ -856,15 +856,25 @@ const returnHref = `/?country=${encodeURIComponent(entry.data.country)}&era=${en
   }
 
   .story-prose :global(.zh-prose) {
-    font-size: 14.5px;
+    font-size: 15px;
     line-height: 1.85;
-    color: var(--ink-muted);
-    font-weight: 300;
+    color: var(--ink-primary);
+    font-weight: 400;
     border-left: 2px solid var(--border-subtle);
     padding-left: 16px;
     margin-top: 8px;
     margin-bottom: 0;
   }
+
+  .story-prose :global(a) {
+    color: var(--sub-accent);
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 4px;
+    transition: color .2s ease;
+  }
+  .story-prose :global(a:hover) { color: var(--ink-primary); }
+  .story-prose :global(a:focus-visible) { outline: 2px solid var(--sub-accent); outline-offset: 4px; }
 
   /* Chapter Gallery Section */
   .chapter-gallery-section {

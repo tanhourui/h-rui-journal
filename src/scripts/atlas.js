@@ -31,8 +31,42 @@ function nearestCountry(direction, data, currentCountry) {
   return distances[closest]+.03<(distances[currentCountry]??Infinity) ? closest : null;
 }
 const keyFor = slug => slug.replace(/[^a-zA-Z0-9_-]/g, '-');
+let finishPhotoTransition = () => {};
+function capturePhoto() {
+  finishPhotoTransition();
+  if (reduced.matches) return null;
+  const visible = root.querySelector('[data-era]:not([hidden]) [data-photo]:not([hidden])');
+  if (!visible) return null;
+  const clone = visible.cloneNode(true);
+  clone.inert = true;
+  clone.setAttribute('aria-hidden', 'true');
+  clone.querySelectorAll('[id]').forEach(element => element.removeAttribute('id'));
+  clone.removeAttribute('id');
+  [clone, ...clone.querySelectorAll('*')].forEach(element => { element.style.viewTransitionName = 'none'; });
+  Object.assign(clone.style, { position:'absolute', inset:'0', pointerEvents:'none', zIndex:'2' });
+  return clone;
+}
+function revealPhoto(previous) {
+  if (!previous) return;
+  const visible = root.querySelector('[data-era]:not([hidden]) [data-photo]:not([hidden])');
+  if (!visible?.animate) return;
+  visible.parentElement.append(previous);
+  const timing = { duration:280, easing:'cubic-bezier(.2,.65,.3,1)' };
+  const outgoing = previous.animate([{opacity:1},{opacity:0}], timing);
+  const incoming = visible.animate([{opacity:0,transform:'translateY(8px)'},{opacity:1,transform:'translateY(0)'}], timing);
+  let finished = false;
+  const cleanup = () => {
+    if (finished) return;
+    finished = true;
+    previous.remove(); outgoing.cancel(); incoming.cancel();
+  };
+  finishPhotoTransition = cleanup;
+  Promise.allSettled([outgoing.finished, incoming.finished]).then(cleanup);
+}
 function select(era, index = 0, updateURL = true, updateRotation = true) {
   if (!journeys[era]?.states.length) return;
+  const nextIndex = Math.max(0, Math.min(index, journeys[era].states.length - 1));
+  const previous = updateURL && (era !== eraKey || nextIndex !== chapter) ? capturePhoto() : null;
   eraKey = era;
   lastEraByCountry[journeys[era].country] = era;
   chapter = Math.max(0, Math.min(index, journeys[era].states.length - 1));
@@ -55,6 +89,7 @@ function select(era, index = 0, updateURL = true, updateRotation = true) {
   host.setAttribute('aria-label', `Globe: ${selected.title}. Drag horizontally or use arrow keys to rotate.`);
   focusGlobe(selected.coords, journeys[era].states, updateRotation);
   syncChapterNavigation();
+  revealPhoto(previous);
   if (updateURL) {
     const url = new URL(location.href);
     url.searchParams.set('era', era); url.searchParams.set('chapter', selected.slug);
@@ -70,17 +105,17 @@ select(initialEra, Math.max(0, journeys[initialEra].states.findIndex(s => s.slug
 syncChapterNavigation = setupChapterNavigation(root, {
   current: () => ({ era: eraKey, index: chapter, count: journeys[eraKey].states.length }),
   select: index => select(eraKey, index),
-  reduced: () => reduced.matches,
 });
 syncChapterNavigation();
 function syncMotion() {
   motion.textContent = reduced.matches ? 'Motion reduced' : paused ? 'Resume motion' : 'Pause motion';
   motion.disabled = reduced.matches; motion.setAttribute('aria-pressed', String(paused));
 }
-motion.addEventListener('click', () => { paused = !paused; syncMotion(); });
-reduced.addEventListener('change', () => { paused = reduced.matches; syncMotion(); root.style.setProperty('--photo-x', '0px'); root.style.setProperty('--photo-y', '0px'); });
+motion.addEventListener('click', () => { paused = !paused; syncMotion(); if (paused) resetPhotoDrift(); });
+function resetPhotoDrift() { root.style.setProperty('--photo-x', '0px'); root.style.setProperty('--photo-y', '0px'); }
+reduced.addEventListener('change', () => { paused = reduced.matches; syncMotion(); finishPhotoTransition(); root.style.setProperty('--photo-x', '0px'); root.style.setProperty('--photo-y', '0px'); });
 root.addEventListener('pointermove', event => {
-  if (!finePointer.matches || reduced.matches || innerWidth < 1000) return;
+  if (!finePointer.matches || reduced.matches || paused || innerWidth < 1000) return;
   root.style.setProperty('--photo-x', `${(event.clientX / innerWidth - .5) * 10}px`);
   root.style.setProperty('--photo-y', `${(event.clientY / innerHeight - .5) * 6}px`);
 });
@@ -344,11 +379,11 @@ async function initWorld() {
   // Lens-like peripheral softness on the globe only. DOM photographs/text stay sharp.
   const focusTarget=new THREE.WebGLRenderTarget(1,1,{type:THREE.HalfFloatType});
   const focusMaterial=new THREE.ShaderMaterial({
-    uniforms:{sceneMap:{value:focusTarget.texture},pixel:{value:new THREE.Vector2()},aspect:{value:1},radius:{value:1},softness:{value:1}},
+    uniforms:{sceneMap:{value:focusTarget.texture},pixel:{value:new THREE.Vector2()},aspect:{value:1},center:{value:new THREE.Vector2(.5,.5)},radius:{value:1},softness:{value:1}},
     vertexShader:`varying vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,0.0,1.0);}`,
-    fragmentShader:`uniform sampler2D sceneMap;uniform vec2 pixel;uniform float aspect,radius,softness;varying vec2 vUv;
+    fragmentShader:`uniform sampler2D sceneMap;uniform vec2 pixel;uniform float aspect,radius,softness;uniform vec2 center;varying vec2 vUv;
       void main(){
-        float distanceFromCenter=length((vUv-.5)*vec2(aspect,1.0))/radius;
+        float distanceFromCenter=length((vUv-center)*vec2(aspect,1.0))/radius;
         float amount=smoothstep(.76,.98,distanceFromCenter)*softness;
         vec2 delta=pixel*amount;
         vec4 sum=vec4(0.0);float total=0.0;
@@ -367,10 +402,15 @@ async function initWorld() {
   const focusQuad=new THREE.Mesh(new THREE.PlaneGeometry(2,2),focusMaterial);focusScene.add(focusQuad);
   const resize=()=>{
     const w=host.clientWidth,h=host.clientHeight;if(!w||!h)return;
-    renderer.setSize(w,h);camera.aspect=w/h;camera.position.z=innerWidth<1000?Math.max(3.5,3.5/camera.aspect):3.25;camera.updateProjectionMatrix();
+    renderer.setSize(w,h);camera.aspect=w/h;camera.position.z=innerWidth<1000?Math.max(3.5,3.5/camera.aspect):3.25;camera.clearViewOffset();
+    // Full-width rendering avoids clipping the sphere at the old canvas boundary.
+    // Keep its desktop focal point at 19% of the viewport; mobile stays centered.
+    if (innerWidth >= 1000) camera.setViewOffset(w,h,w*.31,0,w,h);
+    camera.updateProjectionMatrix();
     const size=renderer.getDrawingBufferSize(new THREE.Vector2());focusTarget.setSize(size.x,size.y);
     focusMaterial.uniforms.pixel.value.set(1/size.x,1/size.y);
     focusMaterial.uniforms.aspect.value=camera.aspect;
+    focusMaterial.uniforms.center.value.set(innerWidth<1000?.5:.19,.5);
     focusMaterial.uniforms.radius.value=1/(2*Math.tan(THREE.MathUtils.degToRad(camera.fov/2))*Math.sqrt(camera.position.z**2-1));
     focusMaterial.uniforms.softness.value=(innerWidth<1000?.7:1.5)*renderer.getPixelRatio();
   };
